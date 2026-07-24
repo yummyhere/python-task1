@@ -8,6 +8,7 @@ noted) so it can be safely imported by both the CLI (main.py) and the
 GUI (gui.py).
 """
 
+import csv
 import json
 import os
 import re
@@ -342,3 +343,72 @@ def load_data(filename: str = DEFAULT_DATA_FILE) -> list:
             return []
     except (json.JSONDecodeError, OSError):
         return []
+
+
+# ---------------------------------------------------------------------------
+# PERSISTENCE (Bonus: import/export with CSV)
+# ---------------------------------------------------------------------------
+CSV_FIELDNAMES = ["roll_no", "name", "age", "gender"] + SUBJECT_NAMES
+
+
+def export_to_csv(students: list, filename: str) -> None:
+    """
+    Export all student records to a CSV file, one row per student.
+    Only raw input fields are written (roll_no, name, age, gender, marks);
+    totals/percentage/grade are recalculated automatically on import,
+    so the CSV stays simple and human-editable in Excel/Sheets.
+    """
+    with open(filename, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=CSV_FIELDNAMES)
+        writer.writeheader()
+        for student in students:
+            row = {
+                "roll_no": student["roll_no"],
+                "name": student["name"],
+                "age": student["age"],
+                "gender": student["gender"],
+            }
+            # Fan out the marks list into individual subject columns
+            for i, subject in enumerate(SUBJECT_NAMES):
+                row[subject] = student["marks"][i]
+            writer.writerow(row)
+
+
+def import_from_csv(filename: str) -> tuple:
+    """
+    Import student records from a CSV file (same column layout as
+    export_to_csv produces: roll_no, name, age, gender, <5 subject columns>).
+
+    Returns a tuple: (valid_students, errors)
+      - valid_students: list of successfully-built student record dicts
+      - errors: list of strings describing any rows that failed validation,
+                e.g. "Row 3: Age must be between 5 and 100."
+    This lets the caller (GUI/CLI) import whatever is valid and report
+    the rest, instead of failing the whole import on one bad row.
+    """
+    if not os.path.exists(filename):
+        raise FileNotFoundError(f"File not found: {filename}")
+
+    valid_students = []
+    errors = []
+
+    with open(filename, "r", newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+
+        missing_cols = [c for c in CSV_FIELDNAMES if c not in (reader.fieldnames or [])]
+        if missing_cols:
+            raise ValueError(
+                f"CSV is missing required column(s): {', '.join(missing_cols)}"
+            )
+
+        for row_num, row in enumerate(reader, start=2):  # row 1 = header
+            try:
+                marks = [row[subject] for subject in SUBJECT_NAMES]
+                student = build_student_record(
+                    row["name"], row["roll_no"], row["age"], row["gender"], marks
+                )
+                valid_students.append(student)
+            except (ValueError, KeyError) as e:
+                errors.append(f"Row {row_num}: {e}")
+
+    return valid_students, errors

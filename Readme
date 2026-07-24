@@ -1,0 +1,144 @@
+# 🎓 Student Performance Dashboard
+
+A Python application (CLI + Tkinter GUI) for recording student data, computing
+grades, and viewing class-wide performance statistics.
+
+---
+
+## 📁 Project Structure
+
+```
+student_dashboard/
+├── main.py         # Console (CLI) application
+├── gui.py           # Tkinter GUI application
+├── helpers.py        # Shared, reusable utility functions (used by both)
+├── data.json          # JSON file used for save/load persistence
+└── README.md
+```
+
+`main.py` and `gui.py` both import everything they need from `helpers.py`,
+so validation logic, calculations, search, and statistics only exist in one
+place (clean, DRY, modular code).
+
+---
+
+## ✨ Features
+
+- **Data entry** for Name, Roll No, Age, Gender, and marks in 5 subjects
+  (Math, Science, English, Computer, Social Studies).
+- **Automatic calculations**: total marks, percentage, and letter grade
+  (A+ / A / B / C / D / F) via `if-elif-else`.
+- **Recursive function**: computes the factorial of a student's roll number
+  as a small recursion demo (capped at roll numbers ≤ 20 to avoid huge numbers).
+- **List / 2D-data handling**: all students are stored in a list of records;
+  each record's `marks` list acts as a row in a 2D marks table used to
+  compute subject-wise class averages and the highest scorer.
+- **String validation**: names are stripped, checked for digits/invalid
+  characters, and title-cased (with slicing used for capitalization).
+- **Robust error handling**: `try/except` blocks catch invalid types, empty
+  fields, and division-by-zero (in percentage calculation) everywhere user
+  input is processed.
+- **Menu-driven CLI**: `while` loop keeps the menu alive, `match-case`
+  routes actions, `for`/`while` loops collect subject marks, and
+  `break`/`continue` manage retries and cancellation.
+- **Tkinter GUI** (redesigned with a modern card-based layout):
+  - Header banner, color palette, and styled cards/buttons instead of default Tk widgets
+  - Input fields for Name, Roll No, Age, Gender, and 5 subject marks
+  - **Submit** button (validates and adds a record), **Clear Form**, **Delete Selected**
+  - Sortable **table (Treeview)** of all students — click a column header to sort;
+    rows are **color-coded by grade** (green shades for A/A+, yellow for C, red for F)
+  - Live **Class Statistics** panel: total students, class average, top scorer,
+    per-subject averages — updates automatically as you add/delete/import students
+  - **Search bar** (by roll number or partial name), with Enter-key support
+  - **File menu** with:
+    - Save / Load JSON (quick defaults to `data.json`)
+    - **Export to CSV…** / **Import from CSV…** (file dialog, any filename/location)
+    - **Export to JSON…** / **Import from JSON…** (file dialog, any filename/location)
+  - Imports **merge** with existing data, skip duplicate roll numbers, and report
+    any invalid rows individually (e.g. "Row 3: Age must be between 5 and 100")
+    instead of failing the whole import
+
+---
+
+## ▶️ How to Run
+
+Requires **Python 3.10+** (for `match-case`). Tkinter ships with standard
+Python installations on Windows/macOS; on Linux you may need to install it
+separately (e.g. `sudo apt install python3-tk`).
+
+### Console version
+```bash
+cd student_dashboard
+python main.py
+```
+
+### GUI version
+```bash
+cd student_dashboard
+python gui.py
+```
+
+Both versions can save to and load from the same `data.json` file, so you
+can add students in the GUI and view them from the CLI (or vice versa) by
+using the Save/Load options.
+
+---
+
+## 🧠 Code Structure Notes
+
+| Concept                      | Where it lives                                                |
+|-------------------------------|----------------------------------------------------------------|
+| Variables / I/O / operators   | `main.py` (input prompts), `helpers.py` (calculations)         |
+| `if-else` for grading         | `helpers.assign_grade()`                                       |
+| `for` loop for marks entry    | `main.py: input_marks()`                                       |
+| `while` loop for menu repeat  | `main.py: main()`                                               |
+| `match-case` for menu actions | `main.py: main()`                                               |
+| `break` / `continue`          | `main.py: input_marks()`                                        |
+| Percentage function            | `helpers.calculate_percentage()`                                |
+| Grade function                  | `helpers.assign_grade()`                                       |
+| Search function                 | `helpers.search_student()`, `helpers.search_student_by_name()` |
+| Stats function                  | `helpers.show_stats()`                                         |
+| Recursive function               | `helpers.factorial()`                                          |
+| List / 2D data                    | `students` list; each record's `marks` list = one row          |
+| Highest scorer / averages         | `helpers.highest_scorer()`, `helpers.subject_averages()`       |
+| String validation/formatting      | `helpers.validate_name()`                                      |
+| Exception handling                | `try/except` in `helpers.py`, `main.py`, and `gui.py`          |
+| GUI                                 | `gui.py` (Tkinter)                                              |
+| Save/Load (JSON)                    | `helpers.save_data()`, `helpers.load_data()`                    |
+
+---
+
+## 🧪 Validation Rules
+
+- **Name**: non-empty, letters/spaces/hyphens/dots only, no digits.
+- **Roll No**: positive whole number.
+- **Age**: whole number between 5 and 100.
+- **Gender**: `M`, `F`, `O` (or Male/Female/Other), case-insensitive.
+- **Marks**: numeric, between 0 and 100 for each of the 5 subjects.
+
+Any violation raises a `ValueError` with a clear message, caught and shown
+to the user (via console message or a Tkinter `messagebox`) without
+crashing the app.
+
+---
+
+## 📤📥 Import / Export
+
+- **CSV format**: `roll_no,name,age,gender,Math,Science,English,Computer,Social Studies`
+  — this is exactly what **Export to CSV** produces, so a round-trip export → import
+  works out of the box. You can also create/edit this CSV in Excel or Google Sheets
+  as long as the header row matches.
+- **JSON format**: a list of student record objects, matching what `data.json` stores.
+- Both import paths **merge** into the current session (they don't overwrite existing
+  students) and **skip duplicate roll numbers** automatically.
+- CSV imports validate every row independently — good rows are added even if
+  some rows are invalid, and you'll see exactly which rows failed and why.
+
+---
+
+## 🤖 How AI Was Used
+
+This project was generated with the help of Claude (Anthropic), which
+authored the initial modular structure (`helpers.py` / `main.py` / `gui.py`),
+implemented the validation and statistics logic, and verified the code by
+compiling all files and running a simulated CLI session end-to-end.
