@@ -8,8 +8,8 @@ Run with:  python gui.py
 Features:
  - Input fields for name, roll no, age, gender, and 5 subject marks
  - Submit button to validate & add a student record
- - Sortable table (Treeview) showing every student, color-coded by grade
- - Clear/Reset button, Delete button
+ - Scrollable text display of every student, color-tinted by grade
+ - Clear/Reset button, Delete-by-Roll-No
  - Search bar (by roll number or partial name)
  - Class statistics panel
  - Import / Export data as CSV or JSON via file dialogs
@@ -59,7 +59,7 @@ class StudentDashboardApp:
         self._configure_style()
         self._build_menu()
         self._build_layout()
-        self._refresh_table()
+        self._refresh_display()
         self._refresh_stats()
 
     # ------------------------------------------------------------------
@@ -68,10 +68,12 @@ class StudentDashboardApp:
     def _configure_style(self):
         """Central ttk style configuration for a cleaner, modern look."""
         style = ttk.Style()
-        try:
-            style.theme_use("clam")
-        except tk.TclError:
-            pass
+        for theme_name in ("clam", "default"):
+            try:
+                style.theme_use(theme_name)
+                break
+            except tk.TclError:
+                continue
 
         style.configure("TFrame", background=COLOR_BG)
         style.configure("Card.TFrame", background=COLOR_CARD)
@@ -102,13 +104,6 @@ class StudentDashboardApp:
         style.map("Accent.TButton", background=[("active", COLOR_ACCENT_DARK)])
 
         style.configure("TButton", padding=6, font=("Segoe UI", 9))
-
-        style.configure("Treeview", rowheight=26, font=("Segoe UI", 9.5),
-                         background="white", fieldbackground="white")
-        style.configure("Treeview.Heading", font=("Segoe UI", 9.5, "bold"),
-                         background="#e9edf2", foreground=COLOR_TEXT)
-        style.map("Treeview", background=[("selected", COLOR_ACCENT)],
-                  foreground=[("selected", "white")])
 
     # ------------------------------------------------------------------
     # MENU BAR
@@ -188,7 +183,11 @@ class StudentDashboardApp:
         ttk.Button(btn_row, text="\u2713 Submit", style="Accent.TButton",
                    command=self.on_submit).pack(side="left", padx=(0, 6))
         ttk.Button(btn_row, text="Clear Form", command=self.on_clear).pack(side="left", padx=6)
-        ttk.Button(btn_row, text="Delete Selected", command=self.on_delete_selected).pack(side="left", padx=6)
+
+        ttk.Label(btn_row, text="Delete Roll No:", style="Card.TLabel").pack(side="left", padx=(16, 4))
+        self.delete_entry = ttk.Entry(btn_row, width=8)
+        self.delete_entry.pack(side="left")
+        ttk.Button(btn_row, text="Delete", command=self.on_delete_by_roll).pack(side="left", padx=6)
 
         # ---------------- Stats card ----------------
         stats_card = ttk.LabelFrame(body, text="  Class Statistics  ", padding=14)
@@ -220,30 +219,27 @@ class StudentDashboardApp:
                    command=self.on_search).pack(side="left", padx=3)
         ttk.Button(search_card, text="Show All", command=self.on_show_all).pack(side="left", padx=3)
 
-        # ---------------- Table (Treeview) ----------------
+        # ---------------- Records display (plain Text widget) ----------------
         table_card = ttk.LabelFrame(body, text="  Student Records  ", padding=10)
         table_card.grid(row=1, column=0, sticky="nsew", padx=(0, 8))
         table_card.rowconfigure(0, weight=1)
         table_card.columnconfigure(0, weight=1)
 
-        columns = ("roll", "name", "age", "gender", "total", "pct", "grade")
-        self.tree = ttk.Treeview(table_card, columns=columns, show="headings", height=12)
-        headings = {
-            "roll": ("Roll No", 60), "name": ("Name", 150), "age": ("Age", 50),
-            "gender": ("Gender", 70), "total": ("Total", 70),
-            "pct": ("Percentage", 90), "grade": ("Grade", 60),
-        }
-        for col, (text, width) in headings.items():
-            self.tree.heading(col, text=text, command=lambda c=col: self._sort_table(c))
-            self.tree.column(col, width=width, anchor="center")
-
-        vsb = ttk.Scrollbar(table_card, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=vsb.set)
-        self.tree.grid(row=0, column=0, sticky="nsew")
+        vsb = tk.Scrollbar(table_card, orient="vertical")
+        self.display_text = tk.Text(
+            table_card, wrap="word", height=14,
+            yscrollcommand=vsb.set, font=("Consolas", 10),
+            bg="white", fg=COLOR_TEXT, insertbackground=COLOR_TEXT,
+            relief="solid", borderwidth=1,
+        )
+        vsb.config(command=self.display_text.yview)
+        self.display_text.grid(row=0, column=0, sticky="nsew")
         vsb.grid(row=0, column=1, sticky="ns")
 
+        # Color tags so each student's Grade line is highlighted
         for grade, color in GRADE_COLORS.items():
-            self.tree.tag_configure(grade, background=color)
+            self.display_text.tag_configure(grade, background=color)
+
 
         # ---------------- Status bar ----------------
         self.status_var = tk.StringVar(value="Ready.")
@@ -259,37 +255,24 @@ class StudentDashboardApp:
             row=row, column=1, sticky="e", pady=3, padx=(20, 0))
 
     # ------------------------------------------------------------------
-    # TABLE HELPERS
+    # DISPLAY HELPERS
     # ------------------------------------------------------------------
-    def _refresh_table(self, students=None):
-        """Repaint the Treeview with the given student list (defaults to all)."""
+    def _refresh_display(self, students=None):
+        """Repaint the text area with the given student list (defaults to all)."""
         data = self.students if students is None else students
-        self.tree.delete(*self.tree.get_children())
+        self.display_text.delete("1.0", tk.END)
+
+        if not data:
+            self.display_text.insert(tk.END, "No student records yet. Use the form above to add one.")
+            return
+
         for student in data:
-            self.tree.insert(
-                "", "end",
-                values=(student["roll_no"], student["name"], student["age"],
-                        student["gender"], student["total"], f"{student['percentage']}%",
-                        student["grade"]),
-                tags=(student["grade"],),
-            )
-
-    def _sort_table(self, col):
-        """Sort the table by the clicked column (toggles ascending/descending)."""
-        items = [(self.tree.set(k, col), k) for k in self.tree.get_children("")]
-        try:
-            items.sort(key=lambda t: float(str(t[0]).replace("%", "")))
-        except ValueError:
-            items.sort(key=lambda t: str(t[0]).lower())
-
-        reverse = getattr(self, "_sort_reverse", {}).get(col, False)
-        items.sort(key=lambda t: t[0], reverse=reverse)
-        if not hasattr(self, "_sort_reverse"):
-            self._sort_reverse = {}
-        self._sort_reverse[col] = not reverse
-
-        for index, (_, k) in enumerate(items):
-            self.tree.move(k, "", index)
+            start_index = self.display_text.index(tk.END)
+            report = helpers.format_student_report(student) + "\n"
+            self.display_text.insert(tk.END, report)
+            end_index = self.display_text.index(tk.END)
+            # Tint this student's whole block based on their grade
+            self.display_text.tag_add(student["grade"], start_index, end_index)
 
     def _refresh_stats(self):
         """Update the statistics card."""
@@ -334,7 +317,7 @@ class StudentDashboardApp:
         self.students.append(student)
         self.status_var.set(f"Added '{student['name']}' (Roll {student['roll_no']}).")
         self.on_clear()
-        self._refresh_table()
+        self._refresh_display()
         self._refresh_stats()
 
     def on_clear(self):
@@ -344,17 +327,22 @@ class StudentDashboardApp:
         for entry in self.mark_entries:
             entry.delete(0, tk.END)
 
-    def on_delete_selected(self):
-        """Delete the currently selected row(s) from the table and data."""
-        selected = self.tree.selection()
-        if not selected:
-            messagebox.showwarning("No Selection", "Select a student row in the table first.")
+    def on_delete_by_roll(self):
+        """Delete the student matching the roll number typed in the delete field."""
+        raw_roll = self.delete_entry.get().strip()
+        if not raw_roll:
+            messagebox.showwarning("Missing Roll No", "Enter a roll number to delete.")
             return
 
-        rolls_to_delete = {int(self.tree.item(item, "values")[0]) for item in selected}
-        self.students = [s for s in self.students if s["roll_no"] not in rolls_to_delete]
-        self.status_var.set(f"Deleted {len(rolls_to_delete)} student(s).")
-        self._refresh_table()
+        found = helpers.search_student(self.students, raw_roll)
+        if not found:
+            messagebox.showinfo("Not Found", f"No student with roll number {raw_roll}.")
+            return
+
+        self.students = [s for s in self.students if s["roll_no"] != found["roll_no"]]
+        self.delete_entry.delete(0, tk.END)
+        self.status_var.set(f"Deleted '{found['name']}' (Roll {found['roll_no']}).")
+        self._refresh_display()
         self._refresh_stats()
 
     # ------------------------------------------------------------------
@@ -364,17 +352,17 @@ class StudentDashboardApp:
         """Search by roll number first; fall back to name search."""
         query = self.search_entry.get().strip()
         if not query:
-            self._refresh_table()
+            self._refresh_display()
             return
 
         result_by_roll = helpers.search_student(self.students, query)
         if result_by_roll:
-            self._refresh_table([result_by_roll])
+            self._refresh_display([result_by_roll])
             self.status_var.set(f"Found student by roll number: {query}")
             return
 
         results_by_name = helpers.search_student_by_name(self.students, query)
-        self._refresh_table(results_by_name)
+        self._refresh_display(results_by_name)
         if results_by_name:
             self.status_var.set(f"Found {len(results_by_name)} match(es) for '{query}'.")
         else:
@@ -382,7 +370,7 @@ class StudentDashboardApp:
 
     def on_show_all(self):
         self.search_entry.delete(0, tk.END)
-        self._refresh_table()
+        self._refresh_display()
         self.status_var.set("Showing all students.")
 
     # ------------------------------------------------------------------
@@ -402,7 +390,7 @@ class StudentDashboardApp:
             messagebox.showinfo("No Data", "No saved data found in data.json.")
             return
         self.students = loaded
-        self._refresh_table()
+        self._refresh_display()
         self._refresh_stats()
         self.status_var.set(f"Loaded {len(self.students)} record(s) from data.json.")
 
@@ -452,7 +440,7 @@ class StudentDashboardApp:
             existing_rolls.add(student["roll_no"])
             added += 1
 
-        self._refresh_table()
+        self._refresh_display()
         self._refresh_stats()
 
         summary = f"Imported {added} student(s)."
@@ -511,7 +499,7 @@ class StudentDashboardApp:
             existing_rolls.add(student["roll_no"])
             added += 1
 
-        self._refresh_table()
+        self._refresh_display()
         self._refresh_stats()
         summary = f"Imported {added} student(s)."
         if skipped_dupes:
